@@ -14,6 +14,7 @@ in any output states or implies guaranteed or expected gains.
 """
 import argparse
 import json
+import logging
 import os
 import sys
 from datetime import datetime, timezone
@@ -21,9 +22,13 @@ from datetime import datetime, timezone
 from agents.technical import run as run_technical
 from core.config_loader import load_account
 from core.data_pipeline import DataPipeline
+from core.hardening import (load_dotenv, redact, risk_scan, setup_logging,
+                            utc_now, write_summary)
 from core.kill_switch import AccountKillSwitch, Journal
 from core.risk_manager import RiskManager
 from core.signal_engine import generate, log_signal, regime_snapshot
+
+log = logging.getLogger("regimedesk")
 
 
 def _today():
@@ -243,7 +248,27 @@ def cmd_status(args):
           "no gain is guaranteed or implied.")
 
 
+def cmd_risk_scan(args):
+    """Report-only scan: flags risky patterns, never edits files."""
+    findings = risk_scan(args.root)
+    for f in findings:
+        print("%-6s %s:%d %s: %s"
+              % (f["severity"], f["file"], f["line"], f["label"], f["quote"]))
+    print("%d finding(s); report only — no files changed" % len(findings))
+    if args.json_out:
+        path = write_summary(args.json_out, {
+            "command": "risk-scan",
+            "timestamp": utc_now(),
+            "root": args.root,
+            "findings": findings,
+        })
+        print("summary: %s" % path)
+    return 1 if any(f["severity"] == "high" for f in findings) else 0
+
+
 def main():
+    load_dotenv()
+    setup_logging(os.environ.get("REGIMEDESK_LOG_LEVEL", "INFO"))
     p = argparse.ArgumentParser(prog="regimedesk")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -282,8 +307,19 @@ def main():
     st.add_argument("--user", required=True)
     st.set_defaults(fn=cmd_status)
 
+    rs = sub.add_parser("risk-scan")
+    rs.add_argument("--root", default=".")
+    rs.add_argument("--json-out", default=None)
+    rs.set_defaults(fn=cmd_risk_scan)
+
     args = p.parse_args()
-    args.fn(args)
+    try:
+        rc = args.fn(args)
+    except Exception as err:  # noqa: BLE001 - redacted operator-facing error
+        log.error("command failed: %s", redact(err))
+        print("ERROR: %s" % redact(err), file=sys.stderr)
+        rc = 1
+    raise SystemExit(rc or 0)
 
 
 if __name__ == "__main__":

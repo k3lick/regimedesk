@@ -5,3 +5,4 @@ briefs/
 logs/
 *.db
 .env
+.venv/

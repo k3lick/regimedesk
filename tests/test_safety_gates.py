@@ -18,6 +18,12 @@ from brokers.oanda_paper import OandaPaperBroker
 from core.executor import execute_order
 
 
+def _today_ts(hour):
+    """Timestamps relative to today so kill-switch windows stay testable."""
+    return datetime.now(timezone.utc).replace(
+        hour=hour, minute=0, second=0, microsecond=0).isoformat()
+
+
 # ---------------------------------------------------------------- helpers
 
 class FakeMT5:
@@ -300,15 +306,15 @@ class TestKillSwitch:
         # blocked_user's journal shows 10000 -> 9600 (4% down, 3% limit)
         j1 = Journal("blocked_user", logs)
         j1.append({"type": "order", "equity_after": 10000.0,
-                   "ts": "2026-09-12T01:00:00+00:00"})
+                   "ts": _today_ts(1)})
         j1.append({"type": "order", "equity_after": 9600.0,
-                   "ts": "2026-09-12T05:00:00+00:00"})
+                   "ts": _today_ts(5)})
         # healthy_user is up
         j2 = Journal("healthy_user", logs)
         j2.append({"type": "order", "equity_after": 10000.0,
-                   "ts": "2026-09-12T01:00:00+00:00"})
+                   "ts": _today_ts(1)})
         j2.append({"type": "order", "equity_after": 10100.0,
-                   "ts": "2026-09-12T05:00:00+00:00"})
+                   "ts": _today_ts(5)})
 
         a1 = load_account("blocked_user", accounts_dir=accounts)
         a2 = load_account("healthy_user", accounts_dir=accounts)
@@ -323,9 +329,9 @@ class TestKillSwitch:
         logs = paper_journal_dir(tmp_path)
         j = Journal("down_bad", logs)
         j.append({"type": "order", "equity_after": 10000.0,
-                   "ts": "2026-09-12T01:00:00+00:00"})
+                   "ts": _today_ts(1)})
         j.append({"type": "order", "equity_after": 9500.0,
-                   "ts": "2026-09-12T05:00:00+00:00"})  # -5% vs 3% limit
+                   "ts": _today_ts(5)})  # -5% vs 3% limit
         account = load_account("down_bad", accounts_dir=accounts)
         paper = OandaPaperBroker()
         result = execute_order(

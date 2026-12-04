@@ -66,8 +66,16 @@ python main.py technical                      # write today's technical brief
 python main.py signal --user example_user     # generate + log proposals (no execution)
 python main.py status --user example_user     # read-only status view
 python main.py execute --user example_user --signal-id <id>   # explicit execution attempt
+python main.py risk-scan --root .             # report-only safety scan
 python -m pytest tests/ -q                    # full test suite
 ```
+
+Environment variables are read from the real process environment first; an
+optional `.env` is a fallback and never overrides them. Logs are
+timestamped and redact `Bearer`, `sk-`, `ghp_`, and `github_pat_` values.
+`risk-scan` flags eval/exec/`shell=True`/`os.system`/pickle/unsafe YAML/
+TLS-off/hardcoded secrets and never edits files; add `--json-out FILE` for
+a machine-readable report.
 
 ## Live market data
 
